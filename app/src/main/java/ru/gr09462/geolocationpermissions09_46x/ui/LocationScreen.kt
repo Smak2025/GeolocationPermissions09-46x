@@ -30,7 +30,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.gr09462.geolocationpermissions09_46x.R
+import ru.gr09462.geolocationpermissions09_46x.viewmodels.LocationUiState
+import ru.gr09462.geolocationpermissions09_46x.viewmodels.LocationViewModel
 
 private val LOCATION_PERMISSIONS = arrayOf(
     Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -38,7 +43,10 @@ private val LOCATION_PERMISSIONS = arrayOf(
 )
 
 @Composable
-fun LocationScreen(){
+fun LocationScreen(viewModel: LocationViewModel = viewModel()){
+    // collectAsStateWithLifecycle (а не collectAsState!): сбор идёт только пока
+    // экран хотя бы STARTED. В фоне UI не собирает состояние — экономим батарею.
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = remember(context){ context.findActivity() }
 
@@ -52,24 +60,42 @@ fun LocationScreen(){
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _: Map<String, Boolean> ->
-        // TODO: ViewModel
+        // Результат — карта «разрешение → выдано». Нам не важно разбирать её здесь:
+        // refresh() сам перечитает фактические статусы и отреагирует:
+        // выдано → запустит координаты; отказ → экран NoPermission.
+        viewModel.refresh()
     }
 
-    //TODO: Add skipped
+    // ON_RESUME: перечитываем разрешения и тумблер геолокации — пользователь
+    // мог сходить в настройки и что-то поменять. ON_PAUSE: гасим обновления.
+    LifecycleResumeEffect(Unit){
+        viewModel.refresh()
+        onPauseOrDispose {
+            // TODO: остановить получение координат
+        }
+    }
 
-    PermissionContent(
-        // true = пользователь уже отказал один раз, но не «навсегда»:
-        // система рекомендует объяснить подробнее и дать повторить.
-        showRationale = LOCATION_PERMISSIONS.any {
-            ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
-        },
-        requestedBefore = permissionRequested,
-        onRequestPermission = {
-            permissionRequested = true                    // запоминаем факт запроса
-            permissionLauncher.launch(LOCATION_PERMISSIONS) // оба разрешения одним диалогом
-        },
-        onOpenSettings = { context.openAppSettings() },     // путь при «навсегда отказано»
-    )
+    when (val s = state) {
+        LocationUiState.NoPermission -> PermissionContent(
+            // true = пользователь уже отказал один раз, но не «навсегда»:
+            // система рекомендует объяснить подробнее и дать повторить.
+            showRationale = LOCATION_PERMISSIONS.any {
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
+            },
+            requestedBefore = permissionRequested,
+            onRequestPermission = {
+                permissionRequested = true                    // запоминаем факт запроса
+                permissionLauncher.launch(LOCATION_PERMISSIONS) // оба разрешения одним диалогом
+            },
+            onOpenSettings = { context.openAppSettings() },     // путь при «навсегда отказано»
+        )
+
+        LocationUiState.LocationDisabled -> MessageContent()
+        LocationUiState.Waiting -> WaitingContent()
+
+        is LocationUiState.Coordinates -> CoordinatesContent()
+
+    }
 }
 
 @Composable
