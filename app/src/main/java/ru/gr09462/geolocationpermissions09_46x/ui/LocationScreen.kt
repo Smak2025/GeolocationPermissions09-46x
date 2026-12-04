@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +33,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.gr09462.geolocationpermissions09_46x.R
+import ru.gr09462.geolocationpermissions09_46x.viewmodels.LocationUiState
+import ru.gr09462.geolocationpermissions09_46x.viewmodels.LocationViewModel
+import kotlin.text.toInt
 
 private val LOCATION_PERMISSIONS = arrayOf(
     Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -38,7 +47,8 @@ private val LOCATION_PERMISSIONS = arrayOf(
 )
 
 @Composable
-fun LocationScreen(){
+fun LocationScreen(viewModel: LocationViewModel = viewModel()){
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = remember(context){ context.findActivity() }
 
@@ -52,24 +62,40 @@ fun LocationScreen(){
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _: Map<String, Boolean> ->
-        // TODO: ViewModel
+        viewModel.refresh()
     }
 
-    //TODO: Add skipped
+    LifecycleResumeEffect(Unit){
+        viewModel.refresh()
+        onPauseOrDispose {
+            //TODO: Stop
+        }
+    }
 
-    PermissionContent(
-        // true = пользователь уже отказал один раз, но не «навсегда»:
-        // система рекомендует объяснить подробнее и дать повторить.
-        showRationale = LOCATION_PERMISSIONS.any {
-            ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
-        },
-        requestedBefore = permissionRequested,
-        onRequestPermission = {
-            permissionRequested = true                    // запоминаем факт запроса
-            permissionLauncher.launch(LOCATION_PERMISSIONS) // оба разрешения одним диалогом
-        },
-        onOpenSettings = { context.openAppSettings() },     // путь при «навсегда отказано»
-    )
+    when (val s = state) {
+        LocationUiState.NoPermission -> PermissionContent(
+            // true = пользователь уже отказал один раз, но не «навсегда»:
+            // система рекомендует объяснить подробнее и дать повторить.
+            showRationale = LOCATION_PERMISSIONS.any {
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
+            },
+            requestedBefore = permissionRequested,
+            onRequestPermission = {
+                permissionRequested = true                    // запоминаем факт запроса
+                permissionLauncher.launch(LOCATION_PERMISSIONS) // оба разрешения одним диалогом
+            },
+            onOpenSettings = { context.openAppSettings() },     // путь при «навсегда отказано»
+        )
+        LocationUiState.LocationDisabled -> MessageContent(
+            text = stringResource(R.string.geo_off),
+            buttonText = stringResource(R.string.btn_open_geo_settings),
+            onClick = {
+                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            },
+        )
+        LocationUiState.Waiting -> WaitingContent()
+        is LocationUiState.Coordinates -> CoordinatesContent(s)
+    }
 }
 
 @Composable
@@ -121,6 +147,76 @@ private fun PermissionContent(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WaitingContent() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator()
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.waiting),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun MessageContent(
+    text: String,
+    buttonText: String,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = text, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onClick) { Text(buttonText) }
+    }
+}
+
+@Composable
+private fun CoordinatesContent(
+    state: LocationUiState.Coordinates
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.lat), style = MaterialTheme.typography.labelLarge)
+        Text("%.6f".format(state.latitude), style = MaterialTheme.typography.displaySmall)
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.lon), style = MaterialTheme.typography.labelLarge)
+        Text("%.6f".format(state.longitude), style = MaterialTheme.typography.displaySmall)
+        Spacer(Modifier.height(24.dp))
+        Text(stringResource(
+            R.string.accuracy,
+            state.accuracyMeters.toInt(),
+            state.provider)
+        )
+        if (!state.precise) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.coarse_warning),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
