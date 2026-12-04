@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">GeolocationPermissions09-46x</string>
+    <string name="geo_off">Геолокация выключена в настройках системы.\nРазрешение есть, но координаты получить нельзя.</string>
+    <string name="btn_open_geo_settings">Открыть настройки геолокации</string>
+    <string name="current_coordinates_screen">Этот экран показывает ваши текущие координаты.\nДля этого нужен доступ к геолокации.</string>
+    <string name="ask_manually_geo_enabling">Разрешение отклонено окончательно — системный диалог больше не появится. Включите геолокацию вручную в настройках приложения.</string>
+    <string name="btn_open_settings">Открыть настройки</string>
+    <string name="expecting_user_permission">Без этого разрешения координаты получить невозможно. Геолокация используется только пока открыт этот экран и никуда не отправляется.</string>
+    <string name="btn_try_again">Попробовать ещё раз</string>
+    <string name="btn_allow_geolocating">Разрешить геолокацию</string>
+    <string name="waiting">Ждём координаты…\nНа улице GPS может «поймать» спутники до минуты.</string>
+    <string name="coarse_warning">Приблизительная точность: пользователь разрешил только coarse-геолокацию</string>
+    <string name="lat">Широта (lat)</string>
+    <string name="lon">Долгота (lon)</string>
+    <string name="accuracy">Точность: ±%1$d м · провайдер: %2$s</string>
+    <string name="activity_not_found">Activity not found</string>
+</resources>
